@@ -1,11 +1,14 @@
 
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
+import type { WorkCategory } from '../services/workCategories';
 
 export interface Profile {
     id: string;
     full_name: string;
     role: 'supervisor' | 'worker' | null;
+    work_category: WorkCategory | null;
+    worker_active: boolean;
     preferred_language: 'bn' | 'my' | 'ne' | 'id';
     created_at: string;
     updated_at: string;
@@ -72,6 +75,7 @@ export function useProfile() {
 
     return {
         profile,
+        setProfile,
         loading,
         error,
         isSupervisor: profile?.role === 'supervisor',

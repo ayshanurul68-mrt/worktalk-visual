@@ -13,14 +13,16 @@ import {
     Zap,
     Building2,
     Wrench,
-    User
+    User,
+    Trash2
 } from 'lucide-react';
 
 import { useLanguage } from '../i18n/LanguageContext';
+import { notifyChatChanged } from '../hooks/useChatNotifications';
 import { supabase } from '../lib/supabase';
 
 import {
-    getSupervisorInstructions
+    getSupervisorInstructions, deleteInstruction, deleteInstructionConfirmation
 } from '../services/instructionService';
 
 import type {
@@ -88,6 +90,9 @@ export default function SupervisorHistory({
     const [connection, setConnection] = useState<'connecting' | 'live' | 'offline'>('connecting');
     const [notice, setNotice] = useState('');
     const requestVersion = useRef(0);
+    const [deletingId, setDeletingId] = useState<string | null>(null);
+    const [deleteError, setDeleteError] = useState('');
+    const [deleteNotice, setDeleteNotice] = useState('');
 
     const [filter, setFilter] =
         useState<StatusFilter>('all');
@@ -190,12 +195,44 @@ export default function SupervisorHistory({
                 }
             });
 
+        let polling = false;
+        const refresh = async () => {
+            if (!active || polling || document.visibilityState === 'hidden') return;
+            polling = true;
+            try { await loadHistory(true); } finally { polling = false; }
+        };
+        const timer = window.setInterval(() => void refresh(), 6000);
+        const onVisible = () => void refresh();
+        document.addEventListener('visibilitychange', onVisible);
         return () => {
             active = false;
+            window.clearInterval(timer);
+            document.removeEventListener('visibilitychange', onVisible);
             requestVersion.current++;
             void supabase.removeChannel(channel);
         };
     }, [loadHistory, supervisorId]);
+
+    const handleDelete = async (instruction: Instruction) => {
+        if (deletingId || instruction.supervisor_id !== supervisorId) return;
+        if (!window.confirm(deleteInstructionConfirmation(ms))) return;
+        setDeletingId(instruction.id);
+        setDeleteError('');
+        setDeleteNotice('');
+        try {
+            await deleteInstruction(instruction.id);
+            ++requestVersion.current;
+            setInstructions(previous => previous.filter(item => item.id !== instruction.id));
+            setDeleteNotice('deleted');
+            notifyChatChanged();
+            void loadHistory(true);
+        } catch (err) {
+            console.error('Unable to delete instruction', err);
+            setDeleteError('failed');
+        } finally {
+            setDeletingId(null);
+        }
+    };
 
     const pendingCount = instructions.filter(
         item => item.status === 'pending'
@@ -277,6 +314,9 @@ export default function SupervisorHistory({
                 </button>
 
             </div>
+
+            {deleteNotice && <div role="status" className="rounded-xl border border-green-200 bg-green-50 p-3 text-sm text-green-800">{ms ? 'Arahan dipadam untuk anda dan pekerja.' : 'Instruction deleted for you and the worker.'}</div>}
+            {deleteError && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{ms ? 'Gagal memadam arahan. Cuba lagi atau muat semula.' : 'Unable to delete instruction. Try again or refresh.'}</div>}
 
             {notice && (
                 <div role="status" className="flex items-center gap-3 bg-blue-50 border border-blue-200 rounded-xl p-3 text-blue-700">
@@ -423,11 +463,12 @@ export default function SupervisorHistory({
 
                         return (
 
+                            <article key={instruction.id} className="min-w-0 bg-white border border-slate-200 rounded-2xl hover:border-blue-400 hover:shadow-md transition-all flex flex-col">
                             <button
-                                key={instruction.id}
                                 type="button"
+                                disabled={deletingId !== null}
                                 onClick={() => onSelect(instruction)}
-                                className="w-full bg-white border border-slate-200 rounded-2xl p-4 text-left hover:border-blue-400 hover:shadow-md transition-all space-y-3"
+                                className="w-full flex-1 p-4 text-left space-y-3 disabled:opacity-60"
                             >
 
                                 {/* Category & Status */}
@@ -516,6 +557,15 @@ export default function SupervisorHistory({
                                 </div>
 
                             </button>
+                            {instruction.supervisor_id === supervisorId && <div className="px-4 pb-4">
+                                <button type="button" disabled={deletingId !== null}
+                                    onClick={() => void handleDelete(instruction)}
+                                    className="inline-flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-bold text-red-700 hover:bg-red-100 disabled:opacity-50">
+                                    {deletingId === instruction.id ? <Loader2 size={16} className="animate-spin"/> : <Trash2 size={16}/>}
+                                    {deletingId === instruction.id ? (ms ? 'Memadam…' : 'Deleting…') : (ms ? 'Padam arahan' : 'Delete instruction')}
+                                </button>
+                            </div>}
+                            </article>
 
                         );
 

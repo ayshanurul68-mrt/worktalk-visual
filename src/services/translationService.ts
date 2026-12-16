@@ -10,9 +10,10 @@ export const languageNames: Record<TargetLanguage, string> = {
     id: 'Indonesian'
 };
 
-export async function translateText(
+async function translateBetween(
     text: string,
-    targetLanguage: TargetLanguage
+    sourceLanguage: TargetLanguage | 'ms' | 'en',
+    targetLanguage: TargetLanguage | 'ms' | 'en'
 ): Promise<string> {
 
     const cleanText = text.trim();
@@ -27,7 +28,7 @@ export async function translateText(
 
     const params = new URLSearchParams({
         q: cleanText,
-        langpair: `ms|${targetLanguage}`
+        langpair: `${sourceLanguage}|${targetLanguage}`
     });
 
     const response = await fetch(
@@ -58,4 +59,30 @@ export async function translateText(
     }
 
     return translatedText.trim();
+}
+
+export async function translateText(text: string, targetLanguage: TargetLanguage): Promise<string> {
+    return translateBetween(text, 'ms', targetLanguage);
+}
+
+// MyMemory accepts 500 UTF-8 bytes per request. Split only at whitespace;
+// fail rather than silently chop a word or show a fabricated translation.
+export async function backTranslateText(text: string, source: TargetLanguage, target: 'ms' | 'en'): Promise<string> {
+    const words = text.trim().split(/\s+/);
+    const encoder = new TextEncoder();
+    const chunks: string[] = [];
+    let current = '';
+    for (const word of words) {
+        const combined = current ? current + ' ' + word : word;
+        if (encoder.encode(word).length > 500) throw new Error('TEXT_TOO_LONG');
+        if (encoder.encode(combined).length > 500) {
+            chunks.push(current);
+            current = word;
+        } else current = combined;
+    }
+    if (current) chunks.push(current);
+    if (!chunks.length) throw new Error('EMPTY_TEXT');
+    const translated: string[] = [];
+    for (const chunk of chunks) translated.push(await translateBetween(chunk, source, target));
+    return translated.join(' ');
 }

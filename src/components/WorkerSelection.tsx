@@ -3,8 +3,11 @@ import { ArrowLeft, ArrowRight, CheckCircle, Loader2, AlertCircle, Users, Search
 import { useWorkers } from '../hooks/useWorkers';
 import type { Worker } from '../hooks/useWorkers';
 import { useLanguage } from '../i18n/LanguageContext';
+import { categoryName } from '../services/workCategories';
+import type { WorkCategory } from '../services/workCategories';
 
 interface WorkerSelectionProps {
+    category: WorkCategory;
     onSelect: (worker: Worker) => void;
     onBack: () => void;
 }
@@ -16,8 +19,8 @@ const languageNames = {
     id: { ms: 'Bahasa Indonesia', en: 'Indonesian', native: 'Bahasa Indonesia' },
 } as const;
 
-export default function WorkerSelection({ onSelect, onBack }: WorkerSelectionProps) {
-    const { workers, loading, error } = useWorkers();
+export default function WorkerSelection({ category, onSelect, onBack }: WorkerSelectionProps) {
+    const { workers, loading, error } = useWorkers(category);
     const { language, t } = useLanguage();
     const [query, setQuery] = useState('');
     const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -29,17 +32,17 @@ export default function WorkerSelection({ onSelect, onBack }: WorkerSelectionPro
 
     return (
         <section className="w-full max-w-5xl mx-auto space-y-6">
-            <button type="button" onClick={onBack} className="inline-flex items-center gap-2 text-sm font-semibold text-slate-600 hover:text-blue-600">
+            <button type="button" onClick={onBack} className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold text-[#142B45] shadow-sm hover:bg-slate-100">
                 <ArrowLeft size={18} /> {t('back')}
             </button>
             <div>
                 <h1 className="text-2xl sm:text-3xl font-bold text-[#142B45]">{t('selectWorker')}</h1>
-                <p className="mt-2 text-sm text-slate-500">{t('selectWorkerDesc')}</p>
+                <p className="mt-2 text-sm text-slate-500">{t('selectWorkerDesc')}</p><span className="inline-flex mt-3 rounded-lg bg-blue-100 text-blue-800 px-3 py-1.5 text-sm font-bold">{categoryName(category, language)}</span>
             </div>
             <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 space-y-5">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <h2 className="flex items-center gap-2 font-bold text-[#142B45]"><Users size={20} className="text-blue-600" /> {t('workerList')}</h2>
-                    <span className="text-sm text-slate-500">{!loading && !error && `${workers.length} ${ms ? 'pekerja berdaftar' : 'registered workers'}`}</span>
+                    <span className="text-sm text-slate-500">{!loading && !error && `${workers.length} ${ms ? 'pekerja aktif' : 'active workers'}`}</span>
                 </div>
                 <div className="relative">
                     <Search size={19} className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
@@ -51,7 +54,7 @@ export default function WorkerSelection({ onSelect, onBack }: WorkerSelectionPro
                     <div className="py-12 text-center">
                         <Users size={40} className="mx-auto text-slate-400 mb-3" />
                         <h3 className="font-bold text-[#142B45]">{t('noWorkers')}</h3>
-                        <p className="text-sm text-slate-500 mt-2">{workers.length === 0 ? (ms ? 'Tiada akaun pekerja berdaftar buat masa ini.' : 'There are no registered worker accounts yet.') : (ms ? 'Cuba cari menggunakan nama lain.' : 'Try searching for another name.')}</p>
+                        <p className="text-sm text-slate-500 mt-2">{workers.length === 0 ? (ms ? 'Tiada pekerja aktif dalam bidang ini.' : 'There are no active workers in this category.') : (ms ? 'Cuba cari menggunakan nama lain.' : 'Try searching for another name.')}</p>
                     </div>
                 )}
                 {!loading && !error && <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -64,7 +67,7 @@ export default function WorkerSelection({ onSelect, onBack }: WorkerSelectionPro
                                 <span className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-full font-bold ${selected ? 'bg-teal-600 text-white' : 'bg-blue-100 text-blue-700'}`}>{initials(name)}</span>
                                 <span className="flex-1 min-w-0">
                                     <span className="block font-bold text-[#142B45] break-words">{name}</span>
-                                    <span className="block text-sm text-slate-500">{t('worker')}</span>
+                                    <span className="block text-sm text-slate-600">{categoryName(worker.work_category, language)}</span>
                                     <span className="block text-xs text-slate-600 mt-1">{lang[language]} · {lang.native}</span>
                                 </span>
                                 {selected ? <CheckCircle size={23} className="text-teal-600 shrink-0" /> : <span className="w-5 h-5 rounded-full border-2 border-slate-300 shrink-0" />}

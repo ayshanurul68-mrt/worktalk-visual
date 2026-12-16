@@ -41,6 +41,8 @@ export interface NewInstruction {
 export interface Instruction extends NewInstruction {
     id: string;
     status: InstructionStatus;
+    explanation_requested: boolean;
+    understood_at: string | null;
     created_at: string;
     updated_at: string;
 }
@@ -96,13 +98,14 @@ export async function getWorkerInstructions(
 // Update worker understanding status
 export async function updateInstructionStatus(
     instructionId: string,
-    status: 'understood' | 'need_explanation'
+    status: InstructionStatus
 ): Promise<Instruction> {
 
     const { data, error } = await supabase
         .from('instructions')
         .update({ status })
         .eq('id', instructionId)
+        .neq('status', 'understood')
         .select()
         .single();
 
@@ -110,3 +113,21 @@ export async function updateInstructionStatus(
 
     return data as Instruction;
 }
+
+// Read current status while the detail screen is open.
+export async function getInstructionById(id: string): Promise<Instruction | null> {
+    const { data, error } = await supabase.from('instructions').select('*').eq('id', id).maybeSingle();
+    if (error) throw error;
+    return (data ?? null) as Instruction | null;
+}
+
+// Permanently delete an instruction, authorized by ownership on the server.
+export async function deleteInstruction(id: string): Promise<void> {
+    const { data, error } = await supabase.rpc('worktalk_delete_instruction', { p_instruction_id: id });
+    if (error) throw error;
+    if (data !== true) throw new Error('Instruction was not deleted.');
+}
+
+export const deleteInstructionConfirmation = (ms: boolean) => ms
+    ? 'Padam arahan ini secara kekal? Arahan dan semua mesej berkaitan akan dipadam untuk anda dan pekerja. Tindakan ini tidak boleh dibatalkan.'
+    : 'Permanently delete this instruction? It and all related messages will be removed for both you and the worker. This cannot be undone.';

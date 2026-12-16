@@ -3,10 +3,13 @@ import { Inbox, RefreshCw, Loader2, AlertCircle, ChevronRight, Zap, Building2, W
 import { supabase } from '../lib/supabase';
 import { getWorkerInstructions } from '../services/instructionService';
 import type { Instruction } from '../services/instructionService';
+import type { WorkCategory } from '../services/workCategories';
+import { categoryName } from '../services/workCategories';
 import { useLanguage } from '../i18n/LanguageContext';
 
 interface WorkerInboxProps {
     workerId: string;
+    category: WorkCategory | null;
     onSelect: (instruction: Instruction) => void;
 }
 const categories = {
@@ -22,7 +25,7 @@ const statuses = {
 type Filter = 'all' | Instruction['status'];
 const filters: Filter[] = ['all', 'pending', 'understood', 'need_explanation'];
 
-export default function WorkerInbox({ workerId, onSelect }: WorkerInboxProps) {
+export default function WorkerInbox({ workerId, category, onSelect }: WorkerInboxProps) {
     const { language, t } = useLanguage();
     const ms = language === 'ms';
     const [instructions, setInstructions] = useState<Instruction[]>([]);
@@ -39,14 +42,14 @@ export default function WorkerInbox({ workerId, onSelect }: WorkerInboxProps) {
         setError(false);
         try {
             const data = await getWorkerInstructions(workerId);
-            if (id === requestId.current) setInstructions(data);
+            if (id === requestId.current) setInstructions(data.filter(instruction => instruction.category === category));
         } catch (err) {
             console.error('Worker inbox load failed', err);
             if (id === requestId.current) setError(true);
         } finally {
             if (id === requestId.current) setLoading(false);
         }
-    }, [workerId]);
+    }, [workerId, category]);
 
     useEffect(() => {
         let active = true;
@@ -56,8 +59,8 @@ export default function WorkerInbox({ workerId, onSelect }: WorkerInboxProps) {
         setConnection('connecting');
         void loadInstructions();
         const channel = supabase.channel(`worker-inbox-${workerId}`)
-            .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'instructions', filter: `worker_id=eq.${workerId}` }, () => {
-                if (!active) return;
+            .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'instructions', filter: `worker_id=eq.${workerId}` }, payload => {
+                if (!active || payload.new.category !== category) return;
                 setNewCount(count => count + 1);
                 void loadInstructions(true);
             })
@@ -73,12 +76,23 @@ export default function WorkerInbox({ workerId, onSelect }: WorkerInboxProps) {
                     setConnection('offline');
                 }
             });
+        let polling = false;
+        const refresh = async () => {
+            if (!active || polling || document.visibilityState === 'hidden') return;
+            polling = true;
+            try { await loadInstructions(true); } finally { polling = false; }
+        };
+        const timer = window.setInterval(() => void refresh(), 6000);
+        const onVisible = () => void refresh();
+        document.addEventListener('visibilitychange', onVisible);
         return () => {
             active = false;
+            window.clearInterval(timer);
+            document.removeEventListener('visibilitychange', onVisible);
             ++requestId.current;
             void supabase.removeChannel(channel);
         };
-    }, [workerId, loadInstructions]);
+    }, [workerId, category, loadInstructions]);
 
     const visible = instructions.filter(i => filter === 'all' || i.status === filter);
     const pendingCount = instructions.filter(i => i.status === 'pending').length;
@@ -86,7 +100,7 @@ export default function WorkerInbox({ workerId, onSelect }: WorkerInboxProps) {
         <section className="space-y-5 min-w-0">
             <div className="flex items-start justify-between gap-3">
                 <div>
-                    <h2 className="text-xl sm:text-2xl font-bold text-[#142B45]">{t('receivedInstructions')}</h2>
+                    <h2 className="text-xl sm:text-2xl font-bold text-[#142B45]">{t('receivedInstructions')}</h2><p className="text-sm font-semibold text-blue-700 mt-1">{categoryName(category, language)}</p>
                     <div role="status" className={`flex items-center gap-1.5 mt-2 text-xs ${connection === 'live' ? 'text-teal-700' : 'text-slate-500'}`}>
                         {connection === 'live' ? <Wifi size={14} /> : connection === 'connecting' ? <Loader2 size={14} className="animate-spin" /> : <WifiOff size={14} />}
                         {connection === 'live' ? t('liveConnection') : connection === 'connecting' ? t('connecting') : (ms ? 'Sambungan terputus. Muat semula secara manual.' : 'Live connection unavailable. Refresh manually.')}
